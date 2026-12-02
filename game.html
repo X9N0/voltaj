@@ -163,10 +163,10 @@ function fmt(n){
   const i=Math.min(Math.floor(Math.log10(n)/3),SUF.length-1),v=n/Math.pow(1000,i);
   return (v>=100?v.toFixed(0):v>=10?v.toFixed(1):v.toFixed(2))+SUF[i];
 }
-let S={cash:60,plots:[{t:0,l:1},null,null,null,null,null],conn:DIST.map((_,i)=>i===0),battLv:0,tarLv:0,hour:19,t:Date.now(),seen:false,lastInc:0,won:false,co2:0,earned:0,stars:0,tot:0,pres:0,tech:{},mute:false,fc:false,daily:null};
+let S={cash:60,plots:[{t:0,l:1},null,null,null,null,null],conn:DIST.map((_,i)=>i===0),battLv:0,tarLv:0,hour:19,t:Date.now(),seen:false,lastInc:0,won:false,co2:0,earned:0,stars:0,tot:0,pres:0,tech:{},mute:false,fc:false,daily:null,th:0,cities:[],cid:1,cidMax:1};
 try{const r=window.__SAVE||localStorage.getItem('voltaj1');if(r){const o=JSON.parse(r);if(o&&o.plots&&o.conn&&o.conn.length===DIST.length)S=Object.assign(S,o);}}catch(e){}
-S.tech=S.tech||{};if(S.fc===undefined)S.fc=false;S.co2=+S.co2||0;S.earned=+S.earned||0;
-function save(){S.t=Date.now();S.lastInc=incNow;const j=JSON.stringify(S);try{localStorage.setItem('voltaj1',j);}catch(e){}try{if(window.ReactNativeWebView)window.ReactNativeWebView.postMessage(JSON.stringify({t:'save',d:j}));}catch(e){}}
+S.tech=S.tech||{};if(S.fc===undefined)S.fc=false;if(!S.cities)S.cities=[];if(!S.cid)S.cid=1;if(!S.cidMax)S.cidMax=S.cid;if(S.th===undefined||S.th===null)S.th=(S.pres||0)%3;S.co2=+S.co2||0;S.earned=+S.earned||0;
+function save(){S.t=Date.now();S.lastInc=incNow+passive();const j=JSON.stringify(S);try{localStorage.setItem('voltaj1',j);}catch(e){}try{if(window.ReactNativeWebView)window.ReactNativeWebView.postMessage(JSON.stringify({t:'save',d:j}));}catch(e){}}
 const now=()=>performance.now()/1000;
 /* ================= Ses · Titreşim · Köprü ================= */
 function post(o){try{window.ReactNativeWebView.postMessage(JSON.stringify(o));}catch(e){}}
@@ -230,9 +230,12 @@ window.__adDone=function(ok){const cb=AD.cb;AD.cb=null;if(ok&&cb)cb();else if(!o
 const THEMES=[
  {n:'Ada Şehri',e:'🏝️',gm:[1,1,1],sol:1,win:1,dem:1,note:'Dengeli harita'},
  {n:'Çöl Şehri',e:'🏜️',gm:[1.75,1.35,.85],sol:1.35,win:.75,dem:1.1,note:'Güneş +%35 · rüzgâr −%25 · talep +%10'},
- {n:'Kutup Şehri',e:'🧊',gm:[1.3,1.5,1.85],sol:.7,win:1.35,dem:1.2,note:'Rüzgâr +%35 · güneş −%30 · talep +%20'}
+ {n:'Kutup Şehri',e:'🧊',gm:[1.3,1.5,1.85],sol:.7,win:1.35,dem:1.2,note:'Rüzgâr +%35 · güneş −%30 · talep +%20'},
+ {n:'Dağ Şehri',e:'🏔️',gm:[.8,1.35,.8],sol:.9,win:1.1,dem:1.05,hyd:1.5,note:'Hidro +%50 · güneş −%10'},
+ {n:'Volkan Şehri',e:'🌋',gm:[1.9,.8,.7],sol:1,win:.85,dem:1.15,tar:1.25,note:'Gelir +%25 · talep +%15 · rüzgâr −%15'},
+ {n:'Neon Şehri',e:'🌃',gm:[1.3,.8,1.8],sol:1,win:1,dem:1.35,tar:1.5,note:'Gelir +%50 · talep +%35'}
 ];
-const theme=()=>THEMES[(S.pres||0)%3];
+const theme=()=>THEMES[S.th|0]||THEMES[0];
 const TECH=[
  {id:'eff',e:'⚙️',n:'Türbin Verimi',d:'Tüm santraller +%10 / sv'},
  {id:'bat',e:'🔋',n:'Batarya Teknolojisi',d:'Batarya kapasitesi +%40 / sv'},
@@ -244,7 +247,8 @@ const TECH=[
 const TMAX=5,techCost=l=>[1,2,3,5,8][l];
 const tl=id=>(S.tech&&S.tech[id])||0;
 const capNow=()=>battCap(S.battLv)*(1+.4*tl('bat'));
-const MULT=()=>1+.25*(S.tot||0);
+const MULT=()=>1+.25*(S.tot||0)+.05*(S.cities?S.cities.length:0);
+const passive=()=>S.cities.reduce((a,c)=>a+(c.inc||0),0)*MULT()*.35;
 const starsNow=()=>Math.floor(Math.cbrt(Math.max(0,S.earned||0)/6e5));
 
 /* günlük görevler */
@@ -545,6 +549,7 @@ function plantOut(i){
   let m=outMW(pl.t,pl.l)*(1+.1*tl('eff'));
   if(pl.t===2)m*=R.wind*th.win;
   if(pl.t===3)m*=sunF(S.hour)*(R.ev==='storm'?.35:1)*th.sol;
+  if(pl.t===4)m*=th.hyd||1;
   if(o.boost>0)m*=1.3;
   return m;
 }
@@ -595,9 +600,9 @@ function step(dt){
     if(S.co2<70)R.co2w=false;
   }
   const green=(S.co2<25&&nc>=3&&gen>0)?1.15:1;R.green=green>1;
-  incNow=inc*INC*(1+.3*S.tarLv)*MULT()*green*(R.adBoost>0?2:1);
+  R.incRaw=inc*INC*(1+.3*S.tarLv)*(theme().tar||1)*green;incNow=R.incRaw*MULT()*(R.adBoost>0?2:1);
   R.adBoost=Math.max(0,R.adBoost-dt);
-  S.cash+=incNow*dt;S.earned=(S.earned||0)+incNow*dt;qAdd('earn',incNow*dt);
+  S.cash+=(incNow+passive())*dt;S.earned=(S.earned||0)+incNow*dt;qAdd('earn',incNow*dt);
   R.dark=darkN;
   if(darkN>0&&R.darkPrev===0&&nc>=2){sfx.black();hap('warning');}
   R.darkPrev=darkN;
@@ -792,7 +797,7 @@ function renderBar(force){
     {id:'ad',e:'📺',n:'2× Gelir',d:bs>0?'Aktif':'2 dk · reklam',p:bs>0?Math.ceil(bs)+' sn':'İzle',cls:bs>0?'cd':'go',fn:watchBoost},
     {id:'rd',e:'🔬',n:'Ar-Ge',d:'⭐ '+(S.stars||0)+' yıldız',p:'Aç',cls:(S.stars||0)>0?'go':'',fn:()=>openTech(false)},
     {id:'qs',e:'🎯',n:'Görevler',d:'Günlük',p:qd+'/3',cls:qc?'go':'',fn:()=>openQuests(false)},
-    {id:'ps',e:'⭐',n:'Yeni Şehir',d:ns>=1?'+'+ns+' ⭐ hazır':'Prestij',p:ns>=1?'Başla':'—',cls:ns>=1?'go':'off',fn:openPrestige},
+    {id:'ps',e:'🌍',n:'Şehirler',d:(S.cities.length+1)+' şehir',p:ns>=1?'+'+ns+' ⭐':'Aç',cls:ns>=1?'go':'',fn:()=>openCities(false)},
     {id:'sd',e:S.mute?'🔇':'🔊',n:'Ses',d:S.mute?'Kapalı':'Açık',p:'',fn:toggleMute}
   ].filter(Boolean);
   setBar(cards,true);
@@ -814,25 +819,46 @@ function winModal(){
   modal('<h2>🌆 Şehir Aydınlandı!</h2><p>Tüm bölgeleri şebekeye bağladın.'+(n>=1?'<br><b>⭐ '+n+'</b> yıldız kazanmaya hazırsın. Yeni Şehir kur, kalıcı bonus ve yeni harita aç!':'')+'</p><button id="okb">Devam</button>'+(n>=1?'<button class="alt" id="okp">Yeni Şehir</button>':''),
     ()=>{$('okb').onclick=closeModal;const p=$('okp');if(p)p.onclick=()=>{closeModal();openPrestige();};});
 }
-function openPrestige(){
-  const n=starsNow(),nx=THEMES[((S.pres||0)+1)%3],nm=1+.25*((S.tot||0)+n),need=Math.pow(n+1,3)*6e5;
-  modal('<h2>⭐ Yeni Şehir</h2><p>Bu şehirde kazanılan: <b>$'+fmt(S.earned||0)+'</b><br>Sıradaki ⭐ için: $'+fmt(need)+'</p>'+
-    '<div class="row"><div class="re">'+nx.e+'</div><div class="rm"><b>'+nx.n+'</b><small>'+nx.note+'</small></div></div>'+
-    '<div class="row"><div class="re">📈</div><div class="rm"><b>Kalıcı gelir ×'+MULT().toFixed(2)+' → ×'+nm.toFixed(2)+'</b><small>+'+n+' ⭐ · yıldızları Ar-Ge\'de harcarsın</small></div></div>'+
-    '<p style="font-size:12px">Sıfırlanır: para, santraller, bölgeler, batarya, tarife.<br>Kalır: ⭐, Ar-Ge, görev serisi.</p>'+
-    (n>=1?'<button id="pgo">⭐ +'+n+' ile Başla</button>':'<button class="close" id="pgo" disabled>Henüz ⭐ yok</button>')+'<br><button class="close" id="pcl">Vazgeç</button>',
-    ()=>{$('pcl').onclick=closeModal;if(n>=1)$('pgo').onclick=()=>{closeModal();doPrestige(n);};});
-}
-function doPrestige(n){
-  S.stars=(S.stars||0)+n;S.tot=(S.tot||0)+n;S.pres=(S.pres||0)+1;
-  S.cash=60+250*S.tot;S.plots=[{t:0,l:1},null,null,null,null,null];S.conn=DIST.map((_,i)=>i===0);
-  S.battLv=0;S.tarLv=0;S.earned=0;S.won=false;S.hour=19;S.co2=0;S.lastInc=0;incNow=0;
-  R.batt=0;R.ev=null;R.nextEv=45+Math.random()*30;R.darkPrev=0;R.adBoost=0;R.backupReady=0;R.backupUntil=0;hideAlert();
+const CF=['plots','conn','battLv','tarLv','co2','earned','won','th'];
+function stashCity(){const c={id:S.cid||1,bat:R.batt,inc:R.incRaw||0};CF.forEach(k=>{c[k]=S[k];});return c;}
+function loadCity(c){
+  CF.forEach(k=>{S[k]=c[k];});S.cid=c.id;R.batt=c.bat||0;R.incRaw=c.inc||0;
   plotsObj.forEach(o=>{o.broken=false;o.boost=0;});
   for(let i=0;i<6;i++)refreshPlot(i,true);
-  D.forEach(d=>{d.lit=0;d.tgt=0;});
-  barMode='main';renderBar(true);save();sfx.prestige();hap('success');
-  const th=theme();toast(th.e+' '+th.n+' · kalıcı gelir ×'+MULT().toFixed(2));
+  D.forEach(d=>{d.lit=0;d.tgt=0;});R.darkPrev=0;barMode='main';hideAlert();
+}
+function switchCity(i){
+  const c=S.cities[i];if(!c)return;
+  S.cities[i]=stashCity();loadCity(c);save();renderBar(true);sfx.connect();hap('medium');
+  const t=theme();toast(t.e+' '+t.n+' · Şehir '+S.cid);
+}
+function cityInc(c){return (c.inc||0)*MULT();}
+function openCities(rerender){
+  const t0=theme(),n=S.conn.filter(Boolean).length;
+  let rows='<div class="row"><div class="re">'+t0.e+'</div><div class="rm"><b>'+t0.n+'<em>Şehir '+S.cid+'</em></b><small>'+n+'/12 bölge · +$'+fmt(incNow)+'/sn</small></div><button class="rb off">Buradasın</button></div>';
+  S.cities.forEach((c,i)=>{const t=THEMES[c.th|0]||THEMES[0];
+    rows+='<div class="row"><div class="re">'+t.e+'</div><div class="rm"><b>'+t.n+'<em>Şehir '+c.id+'</em></b><small>'+c.conn.filter(Boolean).length+'/12 bölge · pasif +$'+fmt(cityInc(c)*.35)+'/sn</small></div><button class="rb" data-c="'+i+'">Git</button></div>';});
+  const ns=starsNow();
+  const html='<h2>🌍 Şehirlerin</h2><p>Gelir çarpanı ×'+MULT().toFixed(2)+' · pasif toplam +$'+fmt(passive())+'/sn<br>Diğer şehirler sen başka yerdeyken gelirinin %35\'ini kazandırır.</p>'+rows+'<button id="nc">➕ Yeni Şehir'+(ns>=1?' (+'+ns+' ⭐)':'')+'</button><br><button class="close" id="cl">Kapat</button>';
+  const bind=()=>{$('cl').onclick=closeModal;$('nc').onclick=()=>{closeModal();openPrestige();};$('mbox').querySelectorAll('.rb[data-c]').forEach(b=>b.onclick=()=>{closeModal();switchCity(+b.dataset.c);});};
+  if(rerender)setModal(html,bind);else modal(html,bind);
+}
+function openPrestige(){
+  const n=starsNow(),cnt=S.cities.length+1,nm=1+.25*((S.tot||0)+n)+.05*cnt,full=cnt>=12,ok=n>=1&&!full;
+  const rows=THEMES.map((t,i)=>'<div class="row"><div class="re">'+t.e+'</div><div class="rm"><b>'+t.n+'</b><small>'+t.note+'</small></div><button class="rb'+(ok?'':' off')+'" data-th="'+i+'">Kur</button></div>').join('');
+  modal('<h2>🌍 Yeni Şehir</h2><p>Bu şehirde kazanılan: <b>$'+fmt(S.earned||0)+'</b><br>'+(full?'En fazla 12 şehir kurabilirsin.':(n>=1?'Kurunca <b>+'+n+' ⭐</b> kazanırsın.':'İlk ⭐ için $'+fmt(Math.pow(n+1,3)*6e5)+' kazanmalısın.'))+'</p>'+rows+
+    '<p style="font-size:12px">Bu şehir silinmez, istediğin zaman geri dönersin. Kalıcı gelir çarpanı: ×'+MULT().toFixed(2)+' → ×'+nm.toFixed(2)+'</p><button class="close" id="pcl">Vazgeç</button>',
+    ()=>{$('pcl').onclick=closeModal;$('mbox').querySelectorAll('.rb').forEach(b=>b.onclick=()=>{if(!ok){toast(full?'En fazla 12 şehir':'Önce ⭐ kazanmalısın');return;}closeModal();doPrestige(n,+b.dataset.th);});});
+}
+function doPrestige(n,th){
+  S.stars=(S.stars||0)+n;S.tot=(S.tot||0)+n;
+  const old=stashCity();old.earned=0;S.cities.push(old);
+  S.cidMax=(S.cidMax||1)+1;
+  loadCity({id:S.cidMax,plots:[{t:0,l:1},null,null,null,null,null],conn:DIST.map((_,i)=>i===0),battLv:0,tarLv:0,co2:0,earned:0,won:false,th:th|0,bat:0,inc:0});
+  R.ev=null;R.nextEv=45+Math.random()*30;R.backupReady=0;R.backupUntil=0;
+  if(S.cash<100)S.cash=100;
+  renderBar(true);save();sfx.prestige();hap('success');
+  const t=theme();toast(t.e+' '+t.n+' kuruldu · gelir ×'+MULT().toFixed(2));
 }
 function openTech(rerender){
   const rows=TECH.map(t=>{
@@ -889,7 +915,7 @@ function drawForecast(){
   const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,w,h);
   let base=0;S.conn.forEach((on,k)=>{if(on)base+=DIST[k].mw;});
   const th=theme(),df=demFactor();let flat=0,wm=0,sm=0;
-  S.plots.forEach((pl,i)=>{if(!pl||plotsObj[i].broken)return;const m=outMW(pl.t,pl.l)*(1+.1*tl('eff'));if(pl.t===2)wm+=m*th.win;else if(pl.t===3)sm+=m*th.sol;else flat+=m;});
+  S.plots.forEach((pl,i)=>{if(!pl||plotsObj[i].broken)return;const m=outMW(pl.t,pl.l)*(1+.1*tl('eff'));if(pl.t===2)wm+=m*th.win;else if(pl.t===3)sm+=m*th.sol;else flat+=m*(pl.t===4?(th.hyd||1):1);});
   const N=48,dem=[],gen=[];let mx=1,firstDef=-1;
   for(let i=0;i<=N;i++){
     const hh=(S.hour+i*24/N)%24;
@@ -916,7 +942,7 @@ function drawForecast(){
 /* HUD */
 function hud(){
   $('cash').textContent='$'+fmt(Math.floor(S.cash));
-  $('inc').textContent='+$'+fmt(incNow)+' /sn'+(R.adBoost>0?' · 2×':'')+(R.green?' · 🌿':'');
+  $('inc').textContent='+$'+fmt(incNow+passive())+' /sn'+(R.adBoost>0?' · 2×':'')+(R.green?' · 🌿':'');
   const dem=R.demand,gen=R.gen,sc=Math.max(gen,dem,1)*1.12;
   $('gfill').style.width=Math.min(100,gen/sc*100)+'%';
   $('gdem').style.left=Math.min(98,dem/sc*100)+'%';
@@ -931,7 +957,7 @@ function hud(){
   $('clk').textContent=String(h).padStart(2,'0')+':'+String(m).padStart(2,'0');
   $('dayl').textContent=dayAmt(S.hour)>.5?'☀️ GÜNDÜZ':(sunF(S.hour)>0?'🌅 ALACA':'🌙 GECE');
   const n=nConn();
-  $('gspan').textContent='⚡ ŞEBEKE · '+n+'/'+DIST.length+' BÖLGE AYDINLIK';
+  $('gspan').textContent='⚡ '+theme().e+' '+theme().n.toUpperCase()+' · '+n+'/'+DIST.length;
   if(R.dark>0&&!R.ev&&alertT<=0){showAlert('🔌 Elektrik kesintisi! '+R.dark+' bölge karanlıkta',false);}
   if(R.dark===0&&alertT<=0&&!R.ev)hideAlert();
   drawForecast();
@@ -1086,7 +1112,7 @@ renderBar(true);
 dailyCheck();
 document.addEventListener('visibilitychange',()=>{if(document.hidden)save();else dailyCheck();});
 addEventListener('pagehide',save);
-window.__game={S,R,D,plotsObj,scene,camera,step,refreshPlot,connectDist,plotAct,buildAt,buyBatt,buyTar,useBackup,startEvent,strike,tapPlant,openBuild,renderBar,hud,doPrestige,starsNow,openTech,openQuests,openPrestige,buyTech,claimQuest,dailyCheck,qAdd,drawForecast,watchBoost,carbonTax,closeModal,MULT,set:(a,p,z)=>{az=a;pol=p;zoom=z;}};
+window.__game={S,R,D,plotsObj,scene,camera,step,refreshPlot,connectDist,plotAct,buildAt,buyBatt,buyTar,useBackup,startEvent,strike,tapPlant,openBuild,renderBar,hud,doPrestige,starsNow,openTech,openQuests,openPrestige,openCities,switchCity,buyTech,claimQuest,dailyCheck,qAdd,drawForecast,watchBoost,carbonTax,closeModal,MULT,set:(a,p,z)=>{az=a;pol=p;zoom=z;}};
 requestAnimationFrame(frame);
 })();
 </script>
