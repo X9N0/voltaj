@@ -248,7 +248,7 @@ const TMAX=5,techCost=l=>[1,2,3,5,8][l];
 const tl=id=>(S.tech&&S.tech[id])||0;
 const capNow=()=>battCap(S.battLv)*(1+.4*tl('bat'));
 const MULT=()=>1+.25*(S.tot||0)+.05*(S.cities?S.cities.length:0);
-const passive=()=>S.cities.reduce((a,c)=>a+(c.inc||0),0)*MULT()*.35;
+const passive=()=>0;
 const starsNow=()=>Math.floor(Math.cbrt(Math.max(0,S.earned||0)/6e5));
 
 /* günlük görevler */
@@ -819,9 +819,10 @@ function winModal(){
   modal('<h2>🌆 Şehir Aydınlandı!</h2><p>Tüm bölgeleri şebekeye bağladın.'+(n>=1?'<br><b>⭐ '+n+'</b> yıldız kazanmaya hazırsın. Yeni Şehir kur, kalıcı bonus ve yeni harita aç!':'')+'</p><button id="okb">Devam</button>'+(n>=1?'<button class="alt" id="okp">Yeni Şehir</button>':''),
     ()=>{$('okb').onclick=closeModal;const p=$('okp');if(p)p.onclick=()=>{closeModal();openPrestige();};});
 }
-const CF=['plots','conn','battLv','tarLv','co2','earned','won','th'];
+const CF=['plots','conn','battLv','tarLv','co2','earned','won','th','cash'];
 function stashCity(){const c={id:S.cid||1,bat:R.batt,inc:R.incRaw||0};CF.forEach(k=>{c[k]=S[k];});return c;}
 function loadCity(c){
+  if(c.cash===undefined)c.cash=60+250*(S.tot||0);
   CF.forEach(k=>{S[k]=c[k];});S.cid=c.id;R.batt=c.bat||0;R.incRaw=c.inc||0;
   plotsObj.forEach(o=>{o.broken=false;o.boost=0;});
   for(let i=0;i<6;i++)refreshPlot(i,true);
@@ -835,11 +836,11 @@ function switchCity(i){
 function cityInc(c){return (c.inc||0)*MULT();}
 function openCities(rerender){
   const t0=theme(),n=S.conn.filter(Boolean).length;
-  let rows='<div class="row"><div class="re">'+t0.e+'</div><div class="rm"><b>'+t0.n+'<em>Şehir '+S.cid+'</em></b><small>'+n+'/12 bölge · +$'+fmt(incNow)+'/sn</small></div><button class="rb off">Buradasın</button></div>';
+  let rows='<div class="row"><div class="re">'+t0.e+'</div><div class="rm"><b>'+t0.n+'<em>Şehir '+S.cid+'</em></b><small>'+n+'/12 bölge · 💰 $'+fmt(S.cash)+' · +$'+fmt(incNow)+'/sn</small></div><button class="rb off">Buradasın</button></div>';
   S.cities.forEach((c,i)=>{const t=THEMES[c.th|0]||THEMES[0];
-    rows+='<div class="row"><div class="re">'+t.e+'</div><div class="rm"><b>'+t.n+'<em>Şehir '+c.id+'</em></b><small>'+c.conn.filter(Boolean).length+'/12 bölge · pasif +$'+fmt(cityInc(c)*.35)+'/sn</small></div><button class="rb" data-c="'+i+'">Git</button></div>';});
+    rows+='<div class="row"><div class="re">'+t.e+'</div><div class="rm"><b>'+t.n+'<em>Şehir '+c.id+'</em></b><small>'+c.conn.filter(Boolean).length+'/12 bölge · 💰 $'+fmt(c.cash===undefined?60:c.cash)+'</small></div><button class="rb" data-c="'+i+'">Git</button></div>';});
   const ns=starsNow();
-  const html='<h2>🌍 Şehirlerin</h2><p>Gelir çarpanı ×'+MULT().toFixed(2)+' · pasif toplam +$'+fmt(passive())+'/sn<br>Diğer şehirler sen başka yerdeyken gelirinin %35\'ini kazandırır.</p>'+rows+'<button id="nc">➕ Yeni Şehir'+(ns>=1?' (+'+ns+' ⭐)':'')+'</button><br><button class="close" id="cl">Kapat</button>';
+  const html='<h2>🌍 Şehirlerin</h2><p>Her şehrin parası, santralleri ve bölgeleri ayrı.<br>Kalıcı gelir çarpanı ×'+MULT().toFixed(2)+' · ⭐ '+(S.stars||0)+'</p>'+rows+'<button id="nc">➕ Yeni Şehir'+(ns>=1?' (+'+ns+' ⭐)':'')+'</button><br><button class="close" id="cl">Kapat</button>';
   const bind=()=>{$('cl').onclick=closeModal;$('nc').onclick=()=>{closeModal();openPrestige();};$('mbox').querySelectorAll('.rb[data-c]').forEach(b=>b.onclick=()=>{closeModal();switchCity(+b.dataset.c);});};
   if(rerender)setModal(html,bind);else modal(html,bind);
 }
@@ -847,16 +848,15 @@ function openPrestige(){
   const n=starsNow(),cnt=S.cities.length+1,nm=1+.25*((S.tot||0)+n)+.05*cnt,full=cnt>=12,ok=n>=1&&!full;
   const rows=THEMES.map((t,i)=>'<div class="row"><div class="re">'+t.e+'</div><div class="rm"><b>'+t.n+'</b><small>'+t.note+'</small></div><button class="rb'+(ok?'':' off')+'" data-th="'+i+'">Kur</button></div>').join('');
   modal('<h2>🌍 Yeni Şehir</h2><p>Bu şehirde kazanılan: <b>$'+fmt(S.earned||0)+'</b><br>'+(full?'En fazla 12 şehir kurabilirsin.':(n>=1?'Kurunca <b>+'+n+' ⭐</b> kazanırsın.':'İlk ⭐ için $'+fmt(Math.pow(n+1,3)*6e5)+' kazanmalısın.'))+'</p>'+rows+
-    '<p style="font-size:12px">Bu şehir silinmez, istediğin zaman geri dönersin. Kalıcı gelir çarpanı: ×'+MULT().toFixed(2)+' → ×'+nm.toFixed(2)+'</p><button class="close" id="pcl">Vazgeç</button>',
+    '<p style="font-size:12px">Bu şehir silinmez, istediğin zaman geri dönersin. Her şehrin parası ayrıdır. Kalıcı gelir çarpanı: ×'+MULT().toFixed(2)+' → ×'+nm.toFixed(2)+'</p><button class="close" id="pcl">Vazgeç</button>',
     ()=>{$('pcl').onclick=closeModal;$('mbox').querySelectorAll('.rb').forEach(b=>b.onclick=()=>{if(!ok){toast(full?'En fazla 12 şehir':'Önce ⭐ kazanmalısın');return;}closeModal();doPrestige(n,+b.dataset.th);});});
 }
 function doPrestige(n,th){
   S.stars=(S.stars||0)+n;S.tot=(S.tot||0)+n;
   const old=stashCity();old.earned=0;S.cities.push(old);
   S.cidMax=(S.cidMax||1)+1;
-  loadCity({id:S.cidMax,plots:[{t:0,l:1},null,null,null,null,null],conn:DIST.map((_,i)=>i===0),battLv:0,tarLv:0,co2:0,earned:0,won:false,th:th|0,bat:0,inc:0});
+  loadCity({id:S.cidMax,plots:[{t:0,l:1},null,null,null,null,null],conn:DIST.map((_,i)=>i===0),battLv:0,tarLv:0,co2:0,earned:0,won:false,th:th|0,bat:0,inc:0,cash:60+250*S.tot});
   R.ev=null;R.nextEv=45+Math.random()*30;R.backupReady=0;R.backupUntil=0;
-  if(S.cash<100)S.cash=100;
   renderBar(true);save();sfx.prestige();hap('success');
   const t=theme();toast(t.e+' '+t.n+' kuruldu · gelir ×'+MULT().toFixed(2));
 }
