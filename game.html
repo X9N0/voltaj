@@ -130,7 +130,9 @@ const PLANTS=[
  {id:'solar', n:'Güneş',   e:'☀️',mw:40,  cost:800, note:'sadece gündüz'},
  {id:'hydro', n:'Hidro',   e:'💧',mw:160, cost:6000},
  {id:'nuke',  n:'Nükleer', e:'☢️',mw:700, cost:60000},
- {id:'fusion',n:'Füzyon',  e:'🌀',mw:3500,cost:800000}
+ {id:'fusion',n:'Füzyon',  e:'🌀',mw:3500,cost:800000},
+ {id:'geo',n:'Jeotermal',e:'🌋',mw:100,cost:3500,only:[3,4],note:'7/24 kararlı'},
+ {id:'csp',n:'Güneş Kulesi',e:'🗼',mw:220,cost:9000,only:[1],note:'geceleri de çalışır'}
 ];
 const DIST=[
  {n:'Konut Mahallesi',e:'🏘️',mw:5,   cost:0,      pr:2,type:'house'},
@@ -163,9 +165,9 @@ function fmt(n){
   const i=Math.min(Math.floor(Math.log10(n)/3),SUF.length-1),v=n/Math.pow(1000,i);
   return (v>=100?v.toFixed(0):v>=10?v.toFixed(1):v.toFixed(2))+SUF[i];
 }
-let S={cash:60,plots:[{t:0,l:1},null,null,null,null,null],conn:DIST.map((_,i)=>i===0),battLv:0,tarLv:0,hour:19,t:Date.now(),seen:false,lastInc:0,won:false,co2:0,earned:0,stars:0,tot:0,pres:0,tech:{},mute:false,fc:false,daily:null,th:0,cities:[],cid:1,cidMax:1};
+let S={cash:60,plots:[{t:0,l:1},null,null,null,null,null],conn:DIST.map((_,i)=>i===0),dl:DIST.map(()=>1),gl:0,battLv:0,tarLv:0,hour:19,t:Date.now(),seen:false,lastInc:0,won:false,co2:0,earned:0,stars:0,tot:0,pres:0,tech:{},mute:false,fc:false,daily:null,th:0,cities:[],cid:1,cidMax:1};
 try{const r=window.__SAVE||localStorage.getItem('voltaj1');if(r){const o=JSON.parse(r);if(o&&o.plots&&o.conn&&o.conn.length===DIST.length)S=Object.assign(S,o);}}catch(e){}
-S.tech=S.tech||{};if(S.fc===undefined)S.fc=false;if(!S.cities)S.cities=[];if(!S.cid)S.cid=1;if(!S.cidMax)S.cidMax=S.cid;if(S.th===undefined||S.th===null)S.th=(S.pres||0)%3;S.co2=+S.co2||0;S.earned=+S.earned||0;
+S.tech=S.tech||{};if(!S.dl||S.dl.length!==DIST.length)S.dl=DIST.map(()=>1);S.gl=S.gl||0;S.stat=S.stat||{fix:0,ev:0,tot:0};S.ach=S.ach||{};if(S.fc===undefined)S.fc=false;if(!S.cities)S.cities=[];if(!S.cid)S.cid=1;if(!S.cidMax)S.cidMax=S.cid;if(S.th===undefined||S.th===null)S.th=(S.pres||0)%3;S.co2=+S.co2||0;S.earned=+S.earned||0;
 function save(){S.t=Date.now();S.lastInc=incNow+passive();const j=JSON.stringify(S);try{localStorage.setItem('voltaj1',j);}catch(e){}try{if(window.ReactNativeWebView)window.ReactNativeWebView.postMessage(JSON.stringify({t:'save',d:j}));}catch(e){}}
 const now=()=>performance.now()/1000;
 /* ================= Ses · Titreşim · Köprü ================= */
@@ -217,6 +219,38 @@ const sfx={
 function toggleMute(){S.mute=!S.mute;if(S.mute)humSet(0);else{ac();sfx.ok();}save();renderBar(true);}
 ['pointerdown','touchstart'].forEach(ev=>addEventListener(ev,()=>{if(!S.mute)ac();},{passive:true}));
 
+
+/* müzik */
+const CHORDS=[[220,277.2,329.6],[196,246.9,293.7],[174.6,220,261.6],[196,246.9,329.6]];let mi=0;
+function pad(f,d,vol){const c=SND.ctx;if(!c)return;const t=c.currentTime,o=c.createOscillator(),g=c.createGain();o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(vol,t+d*.35);g.gain.linearRampToValueAtTime(.0001,t+d);o.connect(g);g.connect(c.destination);o.start(t);o.stop(t+d+.05);}
+function musicTick(){
+  if(S.mute||S.nomus||!SND.ctx||SND.ctx.state!=='running')return;
+  const ch=CHORDS[mi++%CHORDS.length],night=dayAmt(S.hour)<.5;
+  ch.forEach(f=>pad(night?f*.5:f,7,.017));
+  if(Math.random()<.6)pad(ch[(Math.random()*3)|0]*2,3,.011);
+}
+setInterval(musicTick,5500);
+function toggleMus(){S.nomus=!S.nomus;if(!S.nomus){ac();musicTick();}save();renderBar(true);}
+
+/* başarımlar */
+const ACH=[
+ {id:'a1',e:'💡',n:'İlk Işık',d:'2 bölgeyi aydınlat',t:()=>nConn()>=2},
+ {id:'a2',e:'🏙️',n:'Yarım Şehir',d:'6 bölgeyi bağla',t:()=>nConn()>=6},
+ {id:'a3',e:'🌆',n:'Işıklar Şehri',d:'12 bölgenin hepsini bağla',t:()=>nConn()>=12,r:1},
+ {id:'a4',e:'🔧',n:'Tamirci',d:'10 arıza tamir et',t:()=>S.stat.fix>=10,r:1},
+ {id:'a5',e:'🛡️',n:'Olay Ustası',d:'10 olayı kesintisiz atlat',t:()=>S.stat.ev>=10,r:1},
+ {id:'a6',e:'🌿',n:'Yeşil Şehir',d:'6+ bölgede karbon %10 altı',t:()=>nConn()>=6&&S.co2<10&&R.gen>0,r:1},
+ {id:'a7',e:'⚡',n:'Gigavat',d:'10.000 MW üret',t:()=>R.gen>=10000,r:1},
+ {id:'a8',e:'⭐',n:'Yıldız Avcısı',d:'Toplam 5 ⭐ kazan',t:()=>(S.tot||0)>=5,r:1},
+ {id:'a9',e:'🌍',n:'Evren',d:'3 şehir kur',t:()=>S.cities.length+1>=3,r:1},
+ {id:'a10',e:'💰',n:'Milyarder',d:'Toplam $1B kazan',t:()=>S.stat.tot>=1e9,r:1},
+ {id:'a11',e:'🏗️',n:'Büyük İnşaat',d:'Bir bölgeyi 3. seviyeye çıkar',t:()=>S.dl.some(x=>x>=3),r:1}
+];
+function checkAch(){ACH.forEach(a=>{if(!S.ach[a.id]&&a.t()){S.ach[a.id]=true;if(a.r)S.stars=(S.stars||0)+a.r;toast('🏆 '+a.n+(a.r?' · +'+a.r+' ⭐':''));sfx.prestige();hap('success');save();}});}
+function openAch(){
+  const rows=ACH.map(a=>{const ok=S.ach[a.id];return '<div class="row" style="opacity:'+(ok?1:.55)+'"><div class="re">'+(ok?a.e:'🔒')+'</div><div class="rm"><b>'+a.n+'</b><small>'+a.d+(a.r?' · ödül +'+a.r+' ⭐':'')+'</small></div><div>'+(ok?'✔':'')+'</div></div>';}).join('');
+  modal('<h2>🏆 Başarımlar</h2><p>'+Object.keys(S.ach).length+' / '+ACH.length+'</p>'+rows+'<button class="close" id="cl">Kapat</button>',()=>{$('cl').onclick=closeModal;});
+}
 /* ödüllü reklam köprüsü (Expo tarafında gerçek AdMob bağlanabilir) */
 const AD={cb:null};
 function showAd(reason,cb){
@@ -229,10 +263,10 @@ window.__adDone=function(ok){const cb=AD.cb;AD.cb=null;if(ok&&cb)cb();else if(!o
 /* ================= Prestij · Ar-Ge · Yardımcılar ================= */
 const THEMES=[
  {n:'Ada Şehri',e:'🏝️',gm:[1,1,1],sol:1,win:1,dem:1,note:'Dengeli harita'},
- {n:'Çöl Şehri',e:'🏜️',gm:[1.75,1.35,.85],sol:1.35,win:.75,dem:1.1,note:'Güneş +%35 · rüzgâr −%25 · talep +%10'},
+ {n:'Çöl Şehri',e:'🏜️',gm:[1.75,1.35,.85],sol:1.35,win:.75,dem:1.1,note:'Güneş +%35 · Güneş Kulesi açık · rüzgâr −%25'},
  {n:'Kutup Şehri',e:'🧊',gm:[1.3,1.5,1.85],sol:.7,win:1.35,dem:1.2,note:'Rüzgâr +%35 · güneş −%30 · talep +%20'},
- {n:'Dağ Şehri',e:'🏔️',gm:[.8,1.35,.8],sol:.9,win:1.1,dem:1.05,hyd:1.5,note:'Hidro +%50 · güneş −%10'},
- {n:'Volkan Şehri',e:'🌋',gm:[1.9,.8,.7],sol:1,win:.85,dem:1.15,tar:1.25,note:'Gelir +%25 · talep +%15 · rüzgâr −%15'},
+ {n:'Dağ Şehri',e:'🏔️',gm:[.8,1.35,.8],sol:.9,win:1.1,dem:1.05,hyd:1.5,geo:1.2,note:'Hidro +%50 · Jeotermal +%20 · güneş −%10'},
+ {n:'Volkan Şehri',e:'🌋',gm:[1.9,.8,.7],sol:1,win:.85,dem:1.15,tar:1.25,geo:1.6,note:'Gelir +%25 · Jeotermal +%60 · talep +%15'},
  {n:'Neon Şehri',e:'🌃',gm:[1.3,.8,1.8],sol:1,win:1,dem:1.35,tar:1.5,note:'Gelir +%50 · talep +%35'}
 ];
 const theme=()=>THEMES[S.th|0]||THEMES[0];
@@ -492,6 +526,19 @@ function makePlant(t){
       const core=new THREE.Mesh(new THREE.SphereGeometry(.38,12,10),new THREE.MeshBasicMaterial({color:0x7bf3ff}));core.position.set(0,1.25,0);g.add(core);extra.core=core;
       for(let i=0;i<6;i++){const a=i*Math.PI/3;g.add(Bx(.22,.5,.22,mat(0x9aa8c4),Math.cos(a)*1.05,.55,Math.sin(a)*1.05));}
       const halo=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:0x7a8cff,transparent:true,opacity:.8,blending:THREE.AdditiveBlending,depthWrite:false}));halo.scale.set(3.2,3.2,3.2);halo.position.set(0,1.25,0);g.add(halo);extra.halo=halo;break;}
+    case 7:{ // jeotermal
+      g.add(Bx(1.3,.8,.9,mat(0xc8ccd6),-.5,.5,.1));g.add(Bx(1.35,.1,.95,mat(0x8a3b32),-.5,.95,.1));
+      [[.7,-.5],[.7,.4]].forEach((q,i)=>{g.add(Cy(.1,.12,1.2,mat(0x9aa3b2),q[0],.7,q[1],8));g.add(Cy(.14,.14,.1,em(0xff7a2b,1.4),q[0],1.3,q[1],8));});
+      const pipe=Cy(.05,.05,1.6,em(0xff7a2b,1.2),.1,.28,-.7,6);pipe.rotation.z=Math.PI/2;g.add(pipe);
+      g.add(Bx(.4,.05,.4,em(0xff4d2b,1.6),.1,.18,-.7,false));
+      extra.smoke=[{x:.7,y:1.4,z:-.5,c:0xe8eef5,s:.3},{x:.7,y:1.4,z:.4,c:0xe8eef5,s:.3}];break;}
+    case 8:{ // güneş kulesi
+      g.add(Cy(.12,.2,2.0,mat(0xd8dde6),0,1.1,0,8));
+      const top=new THREE.Mesh(new THREE.SphereGeometry(.28,10,8),new THREE.MeshStandardMaterial({color:0xffc24a,emissive:0xffa21a,emissiveIntensity:1.4,roughness:.4}));top.position.set(0,2.2,0);g.add(top);extra.top=top;
+      const mm=new THREE.MeshStandardMaterial({color:0x9fd0ff,roughness:.15,metalness:.6,flatShading:true});
+      for(let r=0;r<2;r++)for(let i=0;i<(r?14:9);i++){const a=i/(r?14:9)*Math.PI*2+r*.2,rad=.8+r*.55;
+        const m=new THREE.Mesh(new THREE.BoxGeometry(.28,.04,.2),mm);m.position.set(Math.cos(a)*rad,.35,Math.sin(a)*rad);m.rotation.y=-a;m.rotation.z=.5;m.castShadow=true;g.add(m);}
+      const halo=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:0xffc060,transparent:true,opacity:.7,blending:THREE.AdditiveBlending,depthWrite:false}));halo.scale.set(1.8,1.8,1.8);halo.position.set(0,2.2,0);g.add(halo);extra.halo2=halo;break;}
   }
   g.userData.rot=rot;g.userData.extra=extra;
   return g;
@@ -542,7 +589,10 @@ let incNow=S.lastInc||0;
 const sunF=h=>Math.max(0,Math.sin(Math.PI*(h-6)/12));
 const dayAmt=h=>{const s=Math.sin(Math.PI*(h-6)/12);return Math.max(0,Math.min(1,(s+.15)/.45));};
 const curve=h=>1+.28*Math.sin(Math.PI*(h-13)/12)+.1*Math.sin(Math.PI*(h-17)/3);
-const EM=[1,.45,0,0,0,.02,0];
+const DLM=[1,1.8,3.2];
+const dlCost=(k,l)=>Math.round(Math.max(300,DIST[k].cost)*[3,9][l-1]);
+const gridCap=l=>250*Math.pow(2.3,l),gridCost=l=>Math.round(300*Math.pow(3.3,l)),GMAX=9;
+const EM=[1,.45,0,0,0,.02,0,0,0];
 function plantOut(i){
   const pl=S.plots[i],o=plotsObj[i];if(!pl||o.broken)return 0;
   const th=theme();
@@ -550,6 +600,8 @@ function plantOut(i){
   if(pl.t===2)m*=R.wind*th.win;
   if(pl.t===3)m*=sunF(S.hour)*(R.ev==='storm'?.35:1)*th.sol;
   if(pl.t===4)m*=th.hyd||1;
+  if(pl.t===7)m*=th.geo||1;
+  if(pl.t===8)m*=(.35+.65*sunF(S.hour))*(R.ev==='storm'?.6:1)*th.sol;
   if(o.boost>0)m*=1.3;
   return m;
 }
@@ -574,7 +626,7 @@ function step(dt){
   /* talep */
   let dem=0;const need=[];
   const c=curve(S.hour)*demFactor();
-  S.conn.forEach((on,k)=>{if(on){const dm=DIST[k].mw*c*evMul(k);need[k]=dm;dem+=dm;}});
+  S.conn.forEach((on,k)=>{if(on){const dm=DIST[k].mw*DLM[S.dl[k]-1]*c*evMul(k);need[k]=dm;dem+=dm;}});
   R.demand=dem;
   /* batarya */
   const cap=capNow();
@@ -584,11 +636,12 @@ function step(dt){
   if(R.batt>cap)R.batt=cap;
   /* öncelikli dağıtım */
   let used=0,inc=0,darkN=0;
+  const gcap=gridCap(S.gl);if(avail>gcap)avail=gcap;
   order.forEach(k=>{
     if(!S.conn[k]){D[k].tgt=0;return;}
     if(used+need[k]<=avail+1e-6){used+=need[k];D[k].tgt=1;inc+=need[k]*tariffOf(k);}else{D[k].tgt=0;darkN++;}
   });
-  R.delivered=used;
+  R.delivered=used;R.gridFull=darkN>0&&used>=gcap*.97;
   const nc=nConn();
   /* karbon */
   if(nc>=3){
@@ -602,7 +655,7 @@ function step(dt){
   const green=(S.co2<25&&nc>=3&&gen>0)?1.15:1;R.green=green>1;
   R.incRaw=inc*INC*(1+.3*S.tarLv)*(theme().tar||1)*green;incNow=R.incRaw*MULT()*(R.adBoost>0?2:1);
   R.adBoost=Math.max(0,R.adBoost-dt);
-  S.cash+=(incNow+passive())*dt;S.earned=(S.earned||0)+incNow*dt;qAdd('earn',incNow*dt);
+  S.cash+=(incNow+passive())*dt;S.earned=(S.earned||0)+incNow*dt;S.stat.tot+=incNow*dt;qAdd('earn',incNow*dt);
   R.dark=darkN;
   if(darkN>0&&R.darkPrev===0&&nc>=2){sfx.black();hap('warning');}
   R.darkPrev=darkN;
@@ -627,7 +680,7 @@ function startEvent(){
   if(k==='storm'){showAlert('⛈️ Fırtına! Güneş zayıf, rüzgâr güçlü, yıldırım riski',true);R.lightning=3+Math.random()*4;}
 }
 function endEvent(){
-  if(!R.evDark)qAdd('ev',1);
+  if(!R.evDark){qAdd('ev',1);S.stat.ev++;}
   R.ev=null;R.nextEv=50+Math.random()*50;R.nextKind=EVK[(Math.random()*3)|0];hideAlert();
 }
 function strike(){
@@ -726,7 +779,7 @@ function plotAct(i){
 }
 function tapPlant(i){
   const pl=S.plots[i],o=plotsObj[i];if(!pl)return;
-  if(o.broken){o.taps++;o.pop=.7;sfx.tap();hap('light');if(o.taps>=3){o.broken=false;toast('Tamir edildi! 🔧');sfx.ok();hap('success');qAdd('fix',1);hideAlert();}return;}
+  if(o.broken){o.taps++;o.pop=.7;sfx.tap();hap('light');if(o.taps>=3){o.broken=false;toast('Tamir edildi! 🔧');sfx.ok();hap('success');qAdd('fix',1);S.stat.fix++;hideAlert();}return;}
   const bn=Math.max(2,incNow*.8);S.cash+=bn;S.earned=(S.earned||0)+bn;o.boost=Math.min(5,o.boost+1.2);o.pop=.7;sfx.tap();hap('light');qAdd('tap',1);floatAt(plotPos(i).x,2.4,plotPos(i).z,'⚡ +$'+fmt(bn));
 }
 function buyBatt(){
@@ -741,6 +794,19 @@ function buyTar(){
 function useBackup(){
   const t=now();if(t<R.backupReady){toast('Jeneratör soğuyor… '+Math.ceil(R.backupReady-t)+' sn');return;}
   R.backupUntil=t+20;R.backupReady=t+70;toast('Yedek jeneratör devrede: +'+fmt(backupMW())+' MW ⚡');sfx.ok();hap('medium');
+}
+function applyDL(){D.forEach((d,k)=>{d.g.scale.y=1+.24*((S.dl[k]||1)-1);});}
+function buyGrid(){
+  if(S.gl>=GMAX){toast('Şebeke maksimum');return;}
+  const c=gridCost(S.gl);if(S.cash<c){toast('Yeterli para yok · $'+fmt(c));return;}
+  S.cash-=c;S.gl++;toast('⚡ İletim kapasitesi: '+fmt(gridCap(S.gl))+' MW');sfx.up();hap('light');save();
+}
+function openDist(k){
+  const d=DIST[k],l=S.dl[k]||1;
+  if(!S.conn[k]){toast(d.e+' '+d.n+' · talep '+fmt(d.mw)+' MW · tarife x'+tariffOf(k).toFixed(1));return;}
+  const max=l>=3,c=max?0:dlCost(k,l),can=!max&&S.cash>=c;
+  modal('<h2>'+d.e+' '+d.n+'</h2><p>Seviye <b>'+l+'/3</b> · talep '+fmt(d.mw*DLM[l-1])+' MW · tarife x'+tariffOf(k).toFixed(1)+(max?'':'<br>Büyütünce talep '+fmt(d.mw*DLM[l])+' MW, gelir de aynı oranda artar.')+'</p>'+(max?'<button disabled>En üst seviye</button>':'<button id="dg"'+(can?'':' style="opacity:.55"')+'>▲ Büyüt · $'+fmt(c)+'</button>')+'<br><button class="close" id="dc">Kapat</button>',
+    ()=>{$('dc').onclick=closeModal;const b=$('dg');if(b)b.onclick=()=>{if(S.cash<c){toast('Yeterli para yok · $'+fmt(c));return;}S.cash-=c;S.dl[k]=l+1;applyDL();closeModal();toast(d.e+' '+d.n+' büyüdü!');sfx.up();hap('success');qAdd('upg',1);save();};});
 }
 function watchBoost(){
   if(R.adBoost>0){toast('2× gelir zaten aktif · '+Math.ceil(R.adBoost)+' sn');return;}
@@ -770,8 +836,10 @@ function openBuild(i){
   barMode='build';buildPlot=i;
   const cur=S.plots[i],rf=refundOf(cur);
   const cards=[{id:'x',e:'✕',n:'Vazgeç',fn:()=>{barMode='main';renderBar(true);}}];
-  PLANTS.forEach((p,t)=>{
-    if(cur&&t<=cur.t)return;
+  PLANTS.map((p,t)=>t).sort((a,b)=>PLANTS[a].mw-PLANTS[b].mw).forEach(t=>{
+    const p=PLANTS[t];
+    if(p.only&&p.only.indexOf(S.th|0)<0)return;
+    if(cur&&p.mw<=PLANTS[cur.t].mw)return;
     const cost=Math.max(0,p.cost-rf);
     cards.push({id:'p'+t,e:p.e,n:p.n,d:'⚡ '+fmt(p.mw)+' MW'+(cur?' · iade %40':''),p:'$'+fmt(cost),cls:S.cash<cost?'off':'',fn:()=>buildAt(i,t)});
   });
@@ -780,7 +848,7 @@ function openBuild(i){
 }
 function buildAt(i,t){
   const p=PLANTS[t],cur=S.plots[i],rf=refundOf(cur),cost=Math.max(0,p.cost-rf);
-  if(cur&&t<=cur.t)return;
+  if(cur&&p.mw<=PLANTS[cur.t].mw)return;
   if(S.cash<cost){toast('Yeterli para yok · $'+fmt(cost));return;}
   S.cash-=cost;S.plots[i]={t,l:1};plotsObj[i].broken=false;refreshPlot(i,true);
   barMode='main';renderBar(true);toast(p.e+' '+p.n+' santrali kuruldu');sfx.build();hap('success');save();
@@ -794,10 +862,13 @@ function renderBar(force){
     r>0?{id:'bkad',e:'📺',n:'Jeneratörü Yenile',d:'Reklam izle',p:'Anında',cls:'go',fn:refillBackup}:null,
     {id:'bt',e:'🔋',n:'Batarya Sv'+S.battLv,d:S.battLv?'Depo: '+fmt(capNow())+' MWs':'Fazlayı depolar',p:S.battLv>=8?'MAX':'$'+fmt(battCost(S.battLv)),cls:S.cash<battCost(S.battLv)?'off':'',fn:buyBatt},
     {id:'tf',e:'💲',n:'Tarife Sv'+S.tarLv,d:'Gelir +%'+(30*S.tarLv),p:'$'+fmt(tarCost(S.tarLv)),cls:S.cash<tarCost(S.tarLv)?'off':'',fn:buyTar},
+    {id:'gd',e:'🔌',n:'Şebeke Sv'+S.gl,d:'Hat: '+fmt(R.delivered)+' / '+fmt(gridCap(S.gl))+' MW',p:S.gl>=GMAX?'MAX':'$'+fmt(gridCost(S.gl)),cls:R.gridFull?'go':(S.cash<gridCost(S.gl)?'off':''),fn:buyGrid},
     {id:'ad',e:'📺',n:'2× Gelir',d:bs>0?'Aktif':'2 dk · reklam',p:bs>0?Math.ceil(bs)+' sn':'İzle',cls:bs>0?'cd':'go',fn:watchBoost},
     {id:'rd',e:'🔬',n:'Ar-Ge',d:'⭐ '+(S.stars||0)+' yıldız',p:'Aç',cls:(S.stars||0)>0?'go':'',fn:()=>openTech(false)},
     {id:'qs',e:'🎯',n:'Görevler',d:'Günlük',p:qd+'/3',cls:qc?'go':'',fn:()=>openQuests(false)},
     {id:'ps',e:'🌍',n:'Şehirler',d:(S.cities.length+1)+' şehir',p:ns>=1?'+'+ns+' ⭐':'Aç',cls:ns>=1?'go':'',fn:()=>openCities(false)},
+    {id:'ac',e:'🏆',n:'Başarımlar',d:'',p:Object.keys(S.ach).length+'/'+ACH.length,fn:openAch},
+    {id:'mu',e:'🎵',n:'Müzik',d:S.nomus?'Kapalı':'Açık',p:'',fn:toggleMus},
     {id:'sd',e:S.mute?'🔇':'🔊',n:'Ses',d:S.mute?'Kapalı':'Açık',p:'',fn:toggleMute}
   ].filter(Boolean);
   setBar(cards,true);
@@ -819,14 +890,15 @@ function winModal(){
   modal('<h2>🌆 Şehir Aydınlandı!</h2><p>Tüm bölgeleri şebekeye bağladın.'+(n>=1?'<br><b>⭐ '+n+'</b> yıldız kazanmaya hazırsın. Yeni Şehir kur, kalıcı bonus ve yeni harita aç!':'')+'</p><button id="okb">Devam</button>'+(n>=1?'<button class="alt" id="okp">Yeni Şehir</button>':''),
     ()=>{$('okb').onclick=closeModal;const p=$('okp');if(p)p.onclick=()=>{closeModal();openPrestige();};});
 }
-const CF=['plots','conn','battLv','tarLv','co2','earned','won','th','cash'];
+const CF=['plots','conn','battLv','tarLv','co2','earned','won','th','cash','dl','gl'];
 function stashCity(){const c={id:S.cid||1,bat:R.batt,inc:R.incRaw||0};CF.forEach(k=>{c[k]=S[k];});return c;}
 function loadCity(c){
+  if(!c.dl)c.dl=DIST.map(()=>1);if(!c.gl)c.gl=0;
   if(c.cash===undefined)c.cash=60+250*(S.tot||0);
   CF.forEach(k=>{S[k]=c[k];});S.cid=c.id;R.batt=c.bat||0;R.incRaw=c.inc||0;
   plotsObj.forEach(o=>{o.broken=false;o.boost=0;});
   for(let i=0;i<6;i++)refreshPlot(i,true);
-  D.forEach(d=>{d.lit=0;d.tgt=0;});R.darkPrev=0;barMode='main';hideAlert();
+  D.forEach(d=>{d.lit=0;d.tgt=0;});applyDL();R.darkPrev=0;barMode='main';hideAlert();
 }
 function switchCity(i){
   const c=S.cities[i];if(!c)return;
@@ -855,7 +927,7 @@ function doPrestige(n,th){
   S.stars=(S.stars||0)+n;S.tot=(S.tot||0)+n;
   const old=stashCity();old.earned=0;S.cities.push(old);
   S.cidMax=(S.cidMax||1)+1;
-  loadCity({id:S.cidMax,plots:[{t:0,l:1},null,null,null,null,null],conn:DIST.map((_,i)=>i===0),battLv:0,tarLv:0,co2:0,earned:0,won:false,th:th|0,bat:0,inc:0,cash:60+250*S.tot});
+  loadCity({id:S.cidMax,plots:[{t:0,l:1},null,null,null,null,null],conn:DIST.map((_,i)=>i===0),battLv:0,tarLv:0,co2:0,earned:0,won:false,th:th|0,bat:0,inc:0,cash:60+250*S.tot,dl:DIST.map(()=>1),gl:0});
   R.ev=null;R.nextEv=45+Math.random()*30;R.backupReady=0;R.backupUntil=0;
   renderBar(true);save();sfx.prestige();hap('success');
   const t=theme();toast(t.e+' '+t.n+' kuruldu · gelir ×'+MULT().toFixed(2));
@@ -913,9 +985,9 @@ function drawForecast(){
   const dpr=Math.min(devicePixelRatio||1,2);
   if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(h*dpr)){cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr);}
   const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,w,h);
-  let base=0;S.conn.forEach((on,k)=>{if(on)base+=DIST[k].mw;});
+  let base=0;S.conn.forEach((on,k)=>{if(on)base+=DIST[k].mw*DLM[S.dl[k]-1];});
   const th=theme(),df=demFactor();let flat=0,wm=0,sm=0;
-  S.plots.forEach((pl,i)=>{if(!pl||plotsObj[i].broken)return;const m=outMW(pl.t,pl.l)*(1+.1*tl('eff'));if(pl.t===2)wm+=m*th.win;else if(pl.t===3)sm+=m*th.sol;else flat+=m*(pl.t===4?(th.hyd||1):1);});
+  S.plots.forEach((pl,i)=>{if(!pl||plotsObj[i].broken)return;const m=outMW(pl.t,pl.l)*(1+.1*tl('eff'));if(pl.t===2)wm+=m*th.win;else if(pl.t===3)sm+=m*th.sol;else if(pl.t===8){flat+=m*.35*th.sol;sm+=m*.65*th.sol;}else flat+=m*(pl.t===4?(th.hyd||1):pl.t===7?(th.geo||1):1);});
   const N=48,dem=[],gen=[];let mx=1,firstDef=-1;
   for(let i=0;i<=N;i++){
     const hh=(S.hour+i*24/N)%24;
@@ -958,9 +1030,9 @@ function hud(){
   $('dayl').textContent=dayAmt(S.hour)>.5?'☀️ GÜNDÜZ':(sunF(S.hour)>0?'🌅 ALACA':'🌙 GECE');
   const n=nConn();
   $('gspan').textContent='⚡ '+theme().e+' '+theme().n.toUpperCase()+' · '+n+'/'+DIST.length;
-  if(R.dark>0&&!R.ev&&alertT<=0){showAlert('🔌 Elektrik kesintisi! '+R.dark+' bölge karanlıkta',false);}
+  if(R.dark>0&&!R.ev&&alertT<=0){showAlert(R.gridFull?'🔌 İletim hattı dolu! Şebekeyi yükselt':'🔌 Elektrik kesintisi! '+R.dark+' bölge karanlıkta',false);}
   if(R.dark===0&&alertT<=0&&!R.ev)hideAlert();
-  drawForecast();
+  drawForecast();checkAch();
   const gb=$('gridbox').getBoundingClientRect().bottom+6;
   document.documentElement.style.setProperty('--ab',gb+'px');
   humSet(n>0?.012+.03*Math.min(1,R.delivered/Math.max(1,R.demand||1))*Math.min(1,R.gen/50+.2):0);
@@ -1000,7 +1072,7 @@ function endPtr(e){
     for(const h of hits){
       if(h.object.userData.plot!==undefined){tapPlant(h.object.userData.plot);break;}
       let o=h.object;while(o&&o.userData.dist===undefined)o=o.parent;
-      if(o&&o.userData.dist!==undefined){const k=o.userData.dist,d=DIST[k];toast(d.e+' '+d.n+' · talep '+fmt(d.mw)+' MW · tarife x'+tariffOf(k).toFixed(1));break;}
+      if(o&&o.userData.dist!==undefined){openDist(o.userData.dist);break;}
     }
   }
   if(ptrs.size===0)mode='';
@@ -1046,6 +1118,7 @@ function visuals(t,dt){
     if(pl.t===2){const sp=(work?.4+R.wind*3:0);rot.forEach((r,j)=>{r.rotation.z-=dt*sp*(1+j*.1);});}
     if(pl.t===6){const tor=ex.tor;tor.rotation.y+=dt*(work?1.8:.1);tor.rotation.x=Math.sin(t*.7)*.2;ex.core.scale.setScalar(work?(1+Math.sin(t*6)*.12):.2);ex.halo.material.opacity=work?.55+Math.sin(t*5)*.15:.05;tor.material.emissiveIntensity=work?1.2:.1;}
     if(pl.t===3&&ex.pm)ex.pm.emissiveIntensity=.1+.5*sunF(S.hour);
+    if(pl.t===8&&ex.halo2){ex.halo2.material.opacity=work?.25+.5*(.35+.65*sunF(S.hour))+Math.sin(t*4)*.05:.05;}
     if(pl.t===4&&ex.water)ex.water.emissiveIntensity=.3+.15*Math.sin(t*3);
     if(pl.t===4&&ex.spill)ex.spill.scale.y=work?1+Math.sin(t*9)*.15:.2;
     if(pl.t===1&&ex.flame){ex.flame.scale.set(1,work?.8+Math.random()*.6:.1,1);}
@@ -1108,11 +1181,11 @@ buildPills();
       ()=>{$('o1').onclick=()=>give(1);$('o2').onclick=()=>showAd('offline',()=>give(2));});
   }
 })();
-renderBar(true);
+applyDL();renderBar(true);
 dailyCheck();
 document.addEventListener('visibilitychange',()=>{if(document.hidden)save();else dailyCheck();});
 addEventListener('pagehide',save);
-window.__game={S,R,D,plotsObj,scene,camera,step,refreshPlot,connectDist,plotAct,buildAt,buyBatt,buyTar,useBackup,startEvent,strike,tapPlant,openBuild,renderBar,hud,doPrestige,starsNow,openTech,openQuests,openPrestige,openCities,switchCity,buyTech,claimQuest,dailyCheck,qAdd,drawForecast,watchBoost,carbonTax,closeModal,MULT,set:(a,p,z)=>{az=a;pol=p;zoom=z;}};
+window.__game={S,R,D,plotsObj,scene,camera,step,refreshPlot,connectDist,plotAct,buildAt,buyBatt,buyTar,useBackup,startEvent,strike,tapPlant,openBuild,renderBar,hud,doPrestige,starsNow,openTech,openQuests,openPrestige,openCities,switchCity,openDist,buyGrid,openAch,checkAch,applyDL,buyTech,claimQuest,dailyCheck,qAdd,drawForecast,watchBoost,carbonTax,closeModal,MULT,set:(a,p,z)=>{az=a;pol=p;zoom=z;}};
 requestAnimationFrame(frame);
 })();
 </script>
