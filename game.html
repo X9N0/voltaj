@@ -234,7 +234,7 @@ d.innerHTML='<svg viewBox="0 0 390 844" preserveAspectRatio="xMidYMid slice" sty
 +'<radialGradient id="ibg" cx="50%" cy="'+(CY/844*100)+'%" r="75%"><stop offset="0" stop-color="#17306e"/><stop offset=".45" stop-color="#0b1330"/><stop offset="1" stop-color="#03050d"/></radialGradient>'
 +'<linearGradient id="ibolt" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".5" stop-color="#fff3a0"/><stop offset="1" stop-color="#ffc21a"/></linearGradient>'
 +'<mask id="imask" maskUnits="userSpaceOnUse" x="-400" y="-400" width="1200" height="1700"><rect x="-400" y="-400" width="1200" height="1700" fill="#fff"/>'
-+'<g id="ihole" transform="translate(195 '+CY+')"><path d="'+BOLT+'" fill="#000"/></g><circle id="icirc" cx="195" cy="'+CY+'" r="0" fill="#000"/></mask>'
++'<g id="ihole" transform="translate(195 '+CY+') scale(0)"><path d="'+BOLT+'" fill="#000"/></g><circle id="icirc" cx="195" cy="'+CY+'" r="0" fill="#000"/></mask>'
 +'</defs>'
 +'<g mask="url(#imask)"><rect x="-400" y="-400" width="1200" height="1700" fill="url(#ibg)"/>'
 +'<g id="icrack" stroke="#7fd6ff" stroke-linecap="round" fill="none" opacity="0"><path d="M195 '+(CY-10)+'L120 '+(CY-80)+'L90 '+(CY-70)+'M195 '+(CY+20)+'L280 '+(CY+70)+'L300 '+(CY+120)+'M195 '+(CY-40)+'L270 '+(CY-120)+'L285 '+(CY-160)+'M195 '+(CY+30)+'L110 '+(CY+110)+'L95 '+(CY+160)+'" stroke-width="2.200"/></g>'
@@ -257,9 +257,9 @@ function frame(now){
  var t=(now-T0)/1000;
  if(!opening){
   var s=strikeAt(t);
-  var idle=.22+.06*Math.sin(t*9)+(t>auto-.6?(t-(auto-.6))*.5:0);
+  var idle=.4+.08*Math.sin(t*9)+(t>auto-.6?(t-(auto-.6))*.5:0);
   var op=Math.min(1,idle+s);
-  fill.setAttribute('opacity',op.toFixed(3));glow.setAttribute('opacity',Math.min(1,.2+s+(idle-.2)).toFixed(3));
+  fill.setAttribute('opacity',op.toFixed(3));glow.setAttribute('opacity',Math.min(1,.3+s+(idle-.4)).toFixed(3));
   crack.setAttribute('opacity',(s*.9).toFixed(3));crack.setAttribute('stroke-width',(1+s*1.8).toFixed(2));
   fl.style.opacity=(s*.28).toFixed(3);
   var sh=s>0.5?(Math.random()-.5)*5*s:0;b2.setAttribute('transform','translate('+(195+sh)+' '+CY+') scale('+(1+.03*s)+')');
